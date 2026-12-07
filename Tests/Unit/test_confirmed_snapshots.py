@@ -15,12 +15,12 @@ async def test_boiler_partial_update_retains_complete_snapshot_and_recovers():
     await adapter.refresh()
     client.water_heater_target_temperature = 60
     client.water_heater_power_value = False
-    client.async_update_energy.side_effect = ConnectionError("503")
+    client.async_update_state.side_effect = ConnectionError("503")
     with pytest.raises(ConnectionError):
         await adapter.refresh()
     assert adapter.get_target_temperature() == 55
     assert adapter.get_power() is True
-    client.async_update_energy.side_effect = None
+    client.async_update_state.side_effect = None
     await adapter.refresh()
     assert adapter.get_target_temperature() == 60
     assert adapter.get_power() is False
@@ -49,3 +49,15 @@ async def test_heater_failed_or_incomplete_read_retains_snapshot(bad):
     client.get_devices.return_value = good
     await adapter.refresh()
     assert adapter.get_target_temperature() == 24
+
+
+async def test_boiler_control_state_does_not_depend_on_energy_history():
+    client = Mock(async_update_state=AsyncMock(),
+                  async_update_energy=AsyncMock(side_effect=ConnectionError('energy unavailable')),
+                  water_heater_power_value=True, water_heater_target_temperature=55,
+                  water_heater_current_temperature=43, water_heater_current_mode_text='BOOST')
+    adapter = AristonBoilerAdapter(client)
+    await adapter.refresh()
+    assert adapter.get_mode_text() == 'BOOST'
+    assert adapter.get_target_temperature() == 55
+    client.async_update_energy.assert_not_awaited()

@@ -452,16 +452,22 @@ class QtHomeBackend(QObject):
         await self._refresh_device_state("boiler", "boiler")
         self.modeOperating.emit(self._boiler.get_mode())
 
-    @asyncSlot(float, str)
+    @asyncSlot(float, str, bool)
     @device_operation("boiler", "boilerSettingsFinished")
-    async def apply_water_heater_settings(self, temp: float, mode: str):
+    async def apply_water_heater_settings(self, temp: float, mode: str, set_temperature: bool = True):
         async with self._command_lock("boiler", "boiler"):
+            stage = "validation"
             try:
-                self._validate_temperature(temp, 40, 65)
+                if set_temperature:
+                    self._validate_temperature(temp, 40, 65)
                 if mode not in {"GREEN", "IMEMORY", "BOOST", "PROGRAM"}:
                     raise ValueError("Invalid boiler mode")
+                stage = "mode"
                 await self._boiler.set_mode(mode)
-                await self._boiler.set_target_temp(temp)
+                if set_temperature:
+                    stage = "temperature"
+                    await self._boiler.set_target_temp(temp)
+                stage = "refresh"
                 await self._refresh_device_state("boiler", "boiler")
                 self.targetTemperatureReceived.emit("boiler", self._boiler.get_target_temp())
                 self.modeOperating.emit(self._boiler.get_mode())
@@ -469,8 +475,18 @@ class QtHomeBackend(QObject):
                 self.powerStatus.emit(self._boiler.get_power())
                 self._boiler_online = True
                 self.boilerOnlineChanged.emit(True)
-            except Exception:
-                self.boilerSettingsFinished.emit(False, "Nie udało się zapisać lub odczytać ustawień. Odśwież stan urządzenia.")
+            except Exception as exc:
+                # Avoid logging exception payloads: cloud errors may contain credentials.
+                print(f"Boiler settings failed: stage={stage}, error={type(exc).__name__}", flush=True)
+                messages = {
+                    "validation": "Nieprawidłowa temperatura lub tryb bojlera.",
+                    "mode": "Nie potwierdzono wysłania trybu do bojlera. Odśwież stan przed ponowną próbą.",
+                    "temperature": "Wysłano tryb, ale nie potwierdzono temperatury. Odśwież stan przed ponowną próbą.",
+                    "refresh": ("Wysłano tryb i temperaturę" if set_temperature else "Wysłano tryb") + ", ale nie udało się odczytać potwierdzenia. Odśwież stan; nie wysyłaj ponownie.",
+                }
+                if stage != "validation":
+                    self._set_device_stale("boiler", "boiler", True)
+                self.boilerSettingsFinished.emit(False, messages[stage])
             else:
                 self.boilerSettingsFinished.emit(True, "Wysłano ustawienia i odświeżono odczyt. Chmura może potwierdzić zmianę z opóźnieniem.")
 

@@ -2,6 +2,10 @@ name: Raspberry Pi service diagnostics
 on:
   workflow_dispatch:
     inputs:
+      boiler:
+        description: Read boiler state and capabilities without sending settings
+        type: boolean
+        default: false
       benchmark:
         description: Run model-only candidate benchmark without enabling the app
         type: boolean
@@ -13,6 +17,9 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
+      - name: Read boiler state without sending settings
+        if: inputs.boiler
+        run: ~/.virtualenvs/Baza_Domowa/bin/python Tools/boiler_diagnostics.py
       - name: Read local voice configuration without credentials
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"

@@ -112,3 +112,44 @@ async def test_shutdown_drains_sensors_before_database_and_reports_close_errors(
     with pytest.raises(ExceptionGroup):
         await backend.shutdown()
     assert events == ["sensor-final-write", "broken", "database"]
+
+
+@pytest.mark.parametrize('failure,fragment', [
+    ('set_mode', 'Nie potwierdzono wysłania trybu'),
+    ('set_target_temp', 'Wysłano tryb, ale'),
+    ('refresh', 'Wysłano tryb i temperaturę'),
+])
+async def test_boiler_error_identifies_failed_stage_without_exposing_payload(backend, failure, fragment, capsys):
+    getattr(backend._boiler, failure).side_effect = RuntimeError('private-token')
+    results = []
+    backend.boilerSettingsFinished.connect(lambda *args: results.append(args))
+    await backend.apply_water_heater_settings(55, 'BOOST')
+    assert results[0][0] is False
+    assert fragment in results[0][1]
+    assert 'private-token' not in results[0][1] + capsys.readouterr().out
+    assert backend._device_stale[('boiler', 'boiler')]
+    if failure == 'set_mode':
+        backend._boiler.set_target_temp.assert_not_awaited()
+    backend._boiler.set_mode.assert_awaited_once_with('BOOST')
+
+
+async def test_boost_only_preserves_cloud_target_above_ui_write_limit(backend):
+    backend._boiler.get_target_temp.return_value = 71
+    backend._boiler.get_mode.return_value = 'BOOST'
+    results = []
+    backend.boilerSettingsFinished.connect(lambda *args: results.append(args))
+    await backend.apply_water_heater_settings(71, 'BOOST', False)
+    backend._boiler.set_mode.assert_awaited_once_with('BOOST')
+    backend._boiler.set_target_temp.assert_not_awaited()
+    backend._boiler.refresh.assert_awaited_once()
+    assert results[0][0] is True
+    assert backend.metaObject().indexOfMethod('apply_water_heater_settings(double,QString,bool)') >= 0
+
+
+async def test_explicit_boiler_temperature_above_limit_still_rejected_before_any_write(backend):
+    results = []
+    backend.boilerSettingsFinished.connect(lambda *args: results.append(args))
+    await backend.apply_water_heater_settings(71, 'BOOST', True)
+    backend._boiler.set_mode.assert_not_awaited()
+    backend._boiler.set_target_temp.assert_not_awaited()
+    assert results[0][0] is False
