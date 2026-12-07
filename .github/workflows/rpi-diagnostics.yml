@@ -27,6 +27,8 @@ jobs:
               for name in names:
                   print(inspect.getsource(getattr(cls, name)))
           PYTHON
+      - name: Read boiler state without sending settings
+        run: ~/.virtualenvs/Baza_Domowa/bin/python Tools/boiler_diagnostics.py
       - name: Read local voice configuration without credentials
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
