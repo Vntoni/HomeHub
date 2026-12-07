@@ -13,6 +13,20 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v5
+      - name: Inspect installed boiler SDK without device commands
+        run: |
+          ~/.virtualenvs/Baza_Domowa/bin/python - <<'PYTHON'
+          import inspect
+          from importlib.metadata import version
+          from ariston.lydos_hybrid_device import AristonLydosHybridDevice
+          from ariston.ariston_api import AristonAPI
+          from ariston.const import LydosPlantMode
+          print('Ariston version:', version('ariston'))
+          print('Hybrid modes:', LydosPlantMode.__members__)
+          for cls, names in [(AristonLydosHybridDevice, ['async_set_water_heater_operation_mode', 'async_set_water_heater_temperature']), (AristonAPI, ['async_set_lydos_mode', 'async_set_lydos_temperature'])]:
+              for name in names:
+                  print(inspect.getsource(getattr(cls, name)))
+          PYTHON
       - name: Read local voice configuration without credentials
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
