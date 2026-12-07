@@ -25,6 +25,7 @@ async def main():
         client = await asyncio.wait_for(ariston.async_hello(os.environ['AIRSTAGE_USER'],
             os.environ['ARISTON_PWD'], os.environ['ARISTON_DEVICE_ID'], True, 'en-US'), 45)
         print('Boiler class:', type(client).__name__, flush=True)
+        await asyncio.wait_for(client.async_update_state(), 30)
         for name in ['water_heater_current_mode_text', 'water_heater_current_temperature',
                      'water_heater_target_temperature', 'water_heater_power_value']:
             try:
@@ -32,9 +33,15 @@ async def main():
             except Exception as exc:
                 print(name, type(exc).__name__, flush=True)
         print('Supported modes:', list(client.water_heater_mode.__members__), flush=True)
+        try:
+            await asyncio.wait_for(client.async_update_energy(), 30)
+            print('Energy history read: OK', flush=True)
+        except Exception as exc:
+            print('Energy history read:', type(exc).__name__, flush=True)
     except Exception as exc:
         # Never print exception text: SDK errors may include account/device identifiers.
         print('Read-only boiler probe failed:', type(exc).__name__, flush=True)
         raise SystemExit(1)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
