@@ -35,3 +35,20 @@ async def test_heater_network_command_runs_outside_ui_thread():
     adapter = CozyTouchHeaterAdapter(Mock(set_target_temperature=set_temp), 123)
     await adapter.set_target_temperature(22.0)
     assert threads and threads[0] != main_thread
+
+
+@pytest.mark.parametrize('mode,value', [('IMEMORY', 1), ('GREEN', 2), ('PROGRAM', 6), ('BOOST', 7)])
+async def test_real_ariston_hybrid_sdk_serializes_mode_without_network(mode, value):
+    from ariston.ariston_api import AristonAPI
+    from ariston.lydos_hybrid_device import AristonLydosHybridDevice
+    api = AristonAPI('offline-user', 'offline-password')
+    api._async_post = AsyncMock()
+    client = AristonLydosHybridDevice(api, {})
+    client.gw = 'offline-device'
+    adapter = AristonBoilerAdapter(client)
+    await adapter.set_operation_mode(mode)
+    url, payload = api._async_post.await_args.args
+    assert url.endswith('/sePlantData/offline-device/mode')
+    assert payload == {'new': value}
+    # An accepted send must not masquerade as an independently refreshed state.
+    assert adapter.get_mode_text() == 'unknown'

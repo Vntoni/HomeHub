@@ -399,6 +399,27 @@ async def run():
     await click(window, find(boiler, "applySettings"))
     assert backend._boiler.get_target_temp() == 55.5
     await click(window, find(boiler, "closeSettings"))
+    # Real cloud regression: a 71°C readback must not block a mode-only BOOST.
+    original_target = backend._boiler.get_target_temp
+    original_set_target = backend._boiler.set_target_temp
+    backend._boiler.get_target_temp = lambda: 71.0
+    async def no_temperature_write(*args):
+        raise AssertionError("Mode-only BOOST attempted to overwrite the cloud target")
+    backend._boiler.set_target_temp = no_temperature_write
+    await click(window, find(find(window, "card_boiler"), "deviceSettings"))
+    assert not boiler.property("temperatureEdited")
+    await click(window, find(boiler, "boilerMode_BOOST"))
+    await click(window, find(boiler, "applySettings"))
+    assert not boiler.property("failed")
+    assert backend._boiler.get_mode() == "BOOST"
+    assert backend._boiler.get_target_temp() == 71.0
+    await click(window, find(boiler, "temperatureMinus"))
+    assert boiler.property("temperatureEdited")
+    assert find(boiler, "boilerTemperature").property("value") == 65.0
+    await click(window, find(boiler, "closeSettings"))
+    backend._boiler.get_target_temp = original_target
+    backend._boiler.set_target_temp = original_set_target
+
 
     await click(window, find(window, "upstairsTab"))
     julia = find(window, "card_Julia")

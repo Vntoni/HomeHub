@@ -8,7 +8,7 @@ class AristonBoilerAdapter(WaterHeaterPort):
 
     async def refresh(self) -> None:
         await self._c.async_update_state()
-        await self._c.async_update_energy()
+        # Control state is independent of optional energy-history endpoints.
         power = self._c.water_heater_power_value
         if power is None:
             raise ValueError("Missing boiler power")
